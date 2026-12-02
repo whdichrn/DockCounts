@@ -36,7 +36,7 @@
 
 ## Installation
 
-1. Download `DockCounts-0.5.2-universal.zip` (Apple Silicon & Intel, macOS 15+) from [GitHub Releases](https://github.com/whdichrn/DockCounts/releases).
+1. Download the latest universal ZIP (Apple Silicon & Intel, macOS 15+) from [GitHub Releases](https://github.com/whdichrn/DockCounts/releases).
 2. Extract and move `DockCounts.app` into `/Applications`, then launch it.
 3. Grant Accessibility access under **System Settings → Privacy & Security → Accessibility**.
    > **Note**: Release archives are ad-hoc signed. If macOS prompts for Accessibility again after replacing an older release build, remove the old entry in Accessibility settings and re-enable `/Applications/DockCounts.app`. Local builds from source automatically sign with an installed development certificate so future updates keep permissions.
@@ -69,7 +69,8 @@ DOCKCOUNTS_TEST_MENU=1 scripts/test-live.sh
 ## Architecture & Privacy Boundaries
 
 - Apple’s `NSDockTile` only allows an app to badge its own Dock icon; `DockCounts` renders mouse-transparent `NSPanel` overlays positioned from Accessibility Dock item coordinates.
-- Window inventories are queried via macOS Accessibility APIs (`AXUIElement`); visibility across Spaces, full-screen, or custom app frameworks depends on what windows an app exposes over AX.
+- Configure badge counts under **Appearance → Dock Badges → Count Scope**. **Current Desktop** follows the active Space on the display containing the Dock (the entire active desktop when displays share Spaces). **Current Display** includes that display's inactive Spaces. **All Windows** is the default and covers all displays and Spaces.
+- Badge counts use Accessibility and read-only WindowServer metadata. When the private macOS Space APIs are unavailable, badges use the windows each app reports over Accessibility. Some apps expose only partial window data, so counts across Spaces may be incomplete.
 - `scripts/build-app.sh` prefers an installed `Developer ID Application`, `Apple Development`, or `DockCounts` certificate in your Keychain (override via `DOCKCOUNTS_SIGN_IDENTITY`, pass `-` to force ad-hoc) and automatically falls back to ad-hoc signing in CI.
 
 ## License

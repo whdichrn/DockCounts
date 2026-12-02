@@ -36,7 +36,7 @@
 
 ## 下载与安装
 
-1. 前往 [GitHub Releases](https://github.com/whdichrn/DockCounts/releases) 下载最新通用版压缩包 `DockCounts-0.5.2-universal.zip`（支持 Apple Silicon 与 Intel，系统要求 macOS 15+）。
+1. 前往 [GitHub Releases](https://github.com/whdichrn/DockCounts/releases) 下载最新通用版 ZIP 压缩包（支持 Apple Silicon 与 Intel，系统要求 macOS 15+）。
 2. 解压后将 `DockCounts.app` 拖入 `/Applications`（应用程序）目录并启动。
 3. 在 **系统设置 → 隐私与安全性 → 辅助功能** 中允许 `DockCounts`。
    > **提示**：公开下载包使用 ad-hoc 签名，跨版本覆盖升级后若系统提示未授权，请在辅助功能列表中移除旧记录并重新勾选 `/Applications/DockCounts.app`。从源码本地构建时脚本会自动使用本机开发证书签名，后续更新无需重复授权。
@@ -69,7 +69,8 @@ DOCKCOUNTS_TEST_MENU=1 scripts/test-live.sh
 ## 实现与权限边界
 
 - Apple 的 `NSDockTile` 仅适用于本应用自身图标，无法为其他应用写入角标；角标层使用忽略鼠标事件的透明 `NSPanel` 跟随辅助功能 API 暴露的 Dock 图标坐标。
-- 窗口清单读取自系统辅助功能树（`AXUIElement`），对跨 Space、全屏或特殊框架应用的窗口可见性取决于应用自身公开的辅助功能信息。
+- 在 **外观 → Dock 角标 → 统计范围** 里选择所需范围。**当前桌面**以 Dock 所在显示器的活动桌面为准，共用桌面时覆盖整个活动桌面。**当前显示器**也包含该显示器上的其他桌面。默认的 **所有窗口**覆盖全部显示器和桌面。
+- 角标统计使用辅助功能接口和只读的 WindowServer 元数据。macOS 私有 Spaces 接口不可用时，角标统计各应用通过辅助功能报告的窗口。部分应用提供的窗口信息有限，跨桌面统计可能不完整。
 - `scripts/build-app.sh` 会优先自动使用本机钥匙串中可用的 `Developer ID Application` / `Apple Development` / `DockCounts` 代码签名证书（也可通过 `DOCKCOUNTS_SIGN_IDENTITY` 指定，传 `-` 强制 ad-hoc）；CI 与无证书环境自动回退到 ad-hoc 签名。
 
 ## License

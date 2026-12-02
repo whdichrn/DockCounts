@@ -53,6 +53,7 @@ struct SettingsView: View {
         .onChange(of: controller.preferences.cmdTabRestoreMinimized) { _, _ in scheduleResize(animated: true) }
         .onChange(of: controller.preferences.cmdTabReopenEmptyApp) { _, _ in scheduleResize(animated: true) }
         .onChange(of: controller.preferences.badgesEnabled) { _, _ in scheduleResize(animated: true) }
+        .onChange(of: controller.badgeWindowScopesAvailable) { _, _ in scheduleResize(animated: true) }
         .onChange(of: controller.preferences.language) { _, _ in scheduleResize(animated: true) }
     }
 
@@ -340,6 +341,38 @@ struct SettingsView: View {
                 }
                 SettingsDivider()
                 SettingsRow {
+                    Text(L10n.t("统计范围", "Count Scope", lang))
+                    Spacer()
+                    Picker(L10n.t("统计范围", "Count Scope", lang), selection: $controller.preferences.badgeWindowScope) {
+                        ForEach(BadgeWindowScope.allCases) { scope in
+                            Text(scope.title(in: lang)).tag(scope)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 170)
+                    .disabled(!controller.preferences.badgesEnabled)
+                    .help(L10n.t(
+                        "以 Dock 所在的显示器为准。选择“当前显示器”可统计该显示器上的所有桌面。",
+                        "Uses the display containing the Dock. Current Display includes all desktops on that display.",
+                        lang
+                    ))
+                    .accessibilityIdentifier("badge-window-scope")
+                }
+                if controller.preferences.badgesEnabled && !controller.badgeWindowScopesAvailable {
+                    Text(L10n.t(
+                        "暂时无法读取桌面归属，正在统计应用提供的窗口。",
+                        "Desktop information is unavailable. Counting the windows reported by each app.",
+                        lang
+                    ))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 9)
+                }
+                SettingsDivider()
+                SettingsRow {
                     Text(L10n.t("角标风格", "Badge Style", lang))
                     Spacer()
                     Picker(L10n.t("角标风格", "Badge Style", lang), selection: $controller.preferences.appearance.preset) {
@@ -439,8 +472,8 @@ struct SettingsView: View {
 
             Text(
                 L10n.t(
-                    "窗口清单读取自系统辅助功能接口，不采集屏幕图像。\n不后台联网或收集遥测，仅在点击“检查更新”时查询 GitHub Releases。\nmacOS 26+ 使用原生玻璃材质，macOS 15 使用系统磨砂兼容层。",
-                    "Window lists are read via macOS Accessibility APIs with zero screen capture.\nNo background requests or telemetry; GitHub Releases is queried only when checking for updates.\nUses native glass on macOS 26+ and system vibrancy on macOS 15.",
+                    "窗口信息来自辅助功能接口和 WindowServer 元数据，不采集屏幕图像。\n不后台联网或收集遥测，仅在点击“检查更新”时查询 GitHub Releases。\nmacOS 26+ 使用原生玻璃材质，macOS 15 使用系统磨砂兼容层。",
+                    "Reads Accessibility and WindowServer metadata without capturing the screen.\nNo background requests or telemetry; GitHub Releases is queried only when checking for updates.\nUses native glass on macOS 26+ and system vibrancy on macOS 15.",
                     lang
                 )
             )

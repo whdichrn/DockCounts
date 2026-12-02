@@ -53,6 +53,7 @@ final class AppController: NSObject, ObservableObject {
     @Published var trusted = false
     @Published var minimizeToApplication = false
     @Published var intercepting = false
+    @Published private(set) var badgeWindowScopesAvailable = true
     @Published var message = "正在检查权限…"
 
     private let badges = BadgeController()
@@ -74,6 +75,7 @@ final class AppController: NSObject, ObservableObject {
     private var lastSnapshot: AX.DockSnapshot?
     private var dockEntries: [DockEntry] = []
     private var windowCache = WindowInventoryCache()
+    private var badgeScopeSnapshot: WindowScopeSnapshot?
     private let events = DockEventMonitor()
     private var motion = DockMotion()
     private var visibility = DockVisibility()
@@ -391,18 +393,29 @@ final class AppController: NSObject, ObservableObject {
             nextInventoryPoll = now.addingTimeInterval(0.35)
             let revision = inventoryRevision
             let pids = Set(dockEntries.flatMap(\.pids))
+            let collectBadgeScopes = preferences.badgesEnabled
+            let displays = collectBadgeScopes ? WindowScopeDisplay.current() : []
             inventoryWorker.async { [weak self] in
-                var cache: [pid_t: [WindowRecord]] = [:]
+                var inventories: [pid_t: AX.WindowInventory] = [:]
                 for pid in pids {
-                    if let windows = AX.windows(pid: pid) { cache[pid] = windows }
+                    if let inventory = AX.windowInventory(pid: pid) { inventories[pid] = inventory }
                 }
+                let scopeSnapshot = collectBadgeScopes ? WindowSpaceReader.shared?.snapshot(
+                    inventories: inventories, displays: displays
+                ) : nil
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.inventoryBusy = false
                     guard token == self.generation, revision == self.inventoryRevision, self.servicesActive else { return }
                     let finished = Date()
-                    for (pid, windows) in cache { self.windowCache.record(pid: pid, windows: windows, at: finished) }
+                    for (pid, inventory) in inventories {
+                        self.windowCache.record(pid: pid, windows: inventory.windows, at: finished)
+                    }
                     self.windowCache.retain(self.runningPIDs)
+                    self.badgeScopeSnapshot = scopeSnapshot
+                    if collectBadgeScopes, self.badgeWindowScopesAvailable != (scopeSnapshot != nil) {
+                        self.badgeWindowScopesAvailable = scopeSnapshot != nil
+                    }
                     self.dockEntries = self.dockEntries.map { entry in
                         let combined = entry.pids.compactMap { self.windowCache.windows(pid: $0, at: finished) }
                         let windows: [WindowRecord]? = combined.isEmpty ? nil : combined.flatMap { $0 }
@@ -426,7 +439,10 @@ final class AppController: NSObject, ObservableObject {
                 visibilityMode: preferences.badgeVisibility,
                 appearance: preferences.appearance,
                 appearanceMode: preferences.appearanceMode
-            )
+            ) { entry in
+                guard let badgeScopeSnapshot else { return entry.counts }
+                return badgeScopeSnapshot.counts(for: entry, scope: preferences.badgeWindowScope, dockFrame: lastSnapshot?.frame)
+            }
         } else {
             badges.hide()
         }
@@ -553,6 +569,7 @@ final class AppController: NSObject, ObservableObject {
         intercepting = false
         dockEntries = []
         windowCache.reset()
+        badgeScopeSnapshot = nil
         visibility.reset()
         nextGeometryPoll = .distantPast
         nextInventoryPoll = .distantPast

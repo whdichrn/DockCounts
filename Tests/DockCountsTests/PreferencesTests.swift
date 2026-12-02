@@ -15,6 +15,7 @@ final class PreferencesTests: XCTestCase {
         XCTAssertTrue(preferences.enabled)
         XCTAssertTrue(preferences.badgesEnabled)
         XCTAssertEqual(preferences.badgeVisibility, .auto)
+        XCTAssertEqual(preferences.badgeWindowScope, .allWindows)
         XCTAssertTrue(preferences.windowSelectionEnabled)
         XCTAssertEqual(preferences.triggerMode, .multipleWindows)
         XCTAssertTrue(preferences.minimizeActiveSingleWindow)
@@ -107,6 +108,7 @@ final class PreferencesTests: XCTestCase {
             defaults.set(Data(legacyJSON.utf8), forKey: PreferencesStore.key)
             let migrated = store.load()
             XCTAssertEqual(migrated.badgeVisibility, .auto)
+            XCTAssertEqual(migrated.badgeWindowScope, .allWindows)
             XCTAssertEqual(migrated.triggerMode, .anyWindow)
             XCTAssertTrue(migrated.secondClickRunsNativeAction)
             XCTAssertEqual(migrated.appearanceMode, .system)
@@ -134,6 +136,7 @@ final class PreferencesTests: XCTestCase {
             preferences.enabled = false
             preferences.badgesEnabled = false
             preferences.badgeVisibility = .hidden
+            preferences.badgeWindowScope = .currentDisplay
             preferences.windowSelectionEnabled = true
             preferences.triggerMode = .anyWindow
             preferences.minimizeActiveSingleWindow = false

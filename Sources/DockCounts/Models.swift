@@ -212,7 +212,16 @@ enum AX {
         return []
     }
 
+    struct WindowInventory {
+        let windows: [WindowRecord]
+        let elements: [AXUIElement]
+    }
+
     static func windows(pid: pid_t) -> [WindowRecord]? {
+        windowInventory(pid: pid)?.windows
+    }
+
+    static func windowInventory(pid: pid_t) -> WindowInventory? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.08)
         guard let elements = value(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
@@ -260,7 +269,7 @@ enum AX {
             if item.record.minimized { count += 1 }
         }
         guard minimizedCount >= 2 else {
-            return items.map(\.record)
+            return WindowInventory(windows: items.map(\.record), elements: elements)
         }
 
         let candidates = items.map { item -> WindowTabGrouper.Candidate in
@@ -273,7 +282,7 @@ enum AX {
                 tabTitles: tabTitles(of: item.element)
             )
         }
-        return WindowTabGrouper.collapse(candidates)
+        return WindowInventory(windows: WindowTabGrouper.collapse(candidates), elements: elements)
     }
 
     struct DockSnapshot {

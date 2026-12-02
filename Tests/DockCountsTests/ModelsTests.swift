@@ -43,6 +43,56 @@ final class ModelsTests: XCTestCase {
         XCTAssertTrue(Geometry.isVisible(CGRect(x: 0, y: 300, width: 50, height: 50), screens: screens))
     }
 
+    func testBadgeScopeIncludesOnlyTheSelectedDesktopOrDisplay() {
+        let left = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let right = left.offsetBy(dx: 1000, dy: 0)
+        let dock = CGRect(x: 400, y: 760, width: 200, height: 40)
+        let active = WindowRecord(element: AXUIElementCreateApplication(201), title: "Active", minimized: true, pid: 201)
+        let otherDisplay = WindowRecord(element: AXUIElementCreateApplication(202), title: "Other display", minimized: false, pid: 202)
+        let entry = DockEntry(
+            pid: 201, pids: [201, 202], name: "Multi", url: URL(fileURLWithPath: "/Applications/Multi.app"),
+            frame: dock, windows: [active, otherDisplay]
+        )
+        let snapshot = WindowScopeSnapshot(
+            displays: [WindowScopeDisplay(id: 1, frame: left), WindowScopeDisplay(id: 2, frame: right)],
+            displaySpaces: [1: .init(active: 10, all: [10, 11]), 2: .init(active: 20, all: [20, 21])],
+            sharedSpaces: false,
+            locations: [
+                active.element: .init(spaces: [10], frame: left),
+                otherDisplay.element: .init(spaces: [20], frame: right),
+            ],
+            additionalWindows: [201: [.init(spaces: [11], frame: left)]]
+        )
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDesktop, dockFrame: dock), WindowCounts(minimized: 1, total: 1))
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDisplay, dockFrame: dock), WindowCounts(minimized: 1, total: 2))
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .allWindows, dockFrame: dock), WindowCounts(minimized: 1, total: 3))
+        let movedDock = dock.offsetBy(dx: 1000, dy: 0)
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDesktop, dockFrame: movedDock), WindowCounts(minimized: 0, total: 1))
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDisplay, dockFrame: movedDock), WindowCounts(minimized: 0, total: 1))
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDisplay, dockFrame: nil), entry.counts)
+    }
+
+    func testSharedDesktopSpansDisplaysAndCurrentDisplayUsesWindowBounds() {
+        let left = CGRect(x: -1000, y: 0, width: 1000, height: 800)
+        let right = left.offsetBy(dx: 1000, dy: 0)
+        let dock = CGRect(x: -600, y: 760, width: 200, height: 40)
+        let window = WindowRecord(element: AXUIElementCreateApplication(201), title: "Right", minimized: false)
+        let entry = DockEntry(
+            pid: 201, name: "App", url: URL(fileURLWithPath: "/Applications/App.app"), frame: dock, windows: [window]
+        )
+        let spaces = WindowScopeSnapshot.DisplaySpaces(active: 10, all: [10, 11])
+        let snapshot = WindowScopeSnapshot(
+            displays: [WindowScopeDisplay(id: 1, frame: left), WindowScopeDisplay(id: 2, frame: right)],
+            displaySpaces: [1: spaces, 2: spaces],
+            sharedSpaces: true,
+            locations: [window.element: .init(spaces: [10], frame: right)],
+            additionalWindows: [201: [.init(spaces: [11], frame: left), .init(spaces: [11], frame: right)]]
+        )
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDesktop, dockFrame: dock), WindowCounts(minimized: 0, total: 1))
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .currentDisplay, dockFrame: dock), WindowCounts(minimized: 0, total: 1))
+        XCTAssertEqual(snapshot.counts(for: entry, scope: .allWindows, dockFrame: dock), WindowCounts(minimized: 0, total: 3))
+    }
+
     func testTabGroupCollapsingAndOverlappingIndependentWindows() {
         let baseFrame = CGRect(x: 120, y: 80, width: 900, height: 640)
         func makeCandidate(

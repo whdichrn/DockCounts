@@ -240,6 +240,20 @@ enum CmdTabMultiMinimizedBehavior: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum BadgeWindowScope: String, Codable, CaseIterable, Identifiable {
+    case currentDesktop, currentDisplay, allWindows
+
+    var id: Self { self }
+
+    func title(in language: AppLanguage) -> String {
+        switch self {
+        case .currentDesktop: return L10n.t("当前桌面", "Current Desktop", language)
+        case .currentDisplay: return L10n.t("当前显示器", "Current Display", language)
+        case .allWindows: return L10n.t("所有窗口", "All Windows", language)
+        }
+    }
+}
+
 enum CmdTabAction: Equatable {
     case none
     case restoreSingle(WindowRecord)
@@ -252,6 +266,7 @@ struct AppPreferences: Codable, Equatable {
     var enabled = true
     var badgesEnabled = true
     var badgeVisibility: BadgeVisibilityMode = .auto
+    var badgeWindowScope: BadgeWindowScope = .allWindows
     var windowSelectionEnabled = true
     var triggerMode: WindowTriggerMode = .multipleWindows
     var minimizeActiveSingleWindow = true
@@ -266,7 +281,7 @@ struct AppPreferences: Codable, Equatable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case enabled, badgesEnabled, badgeVisibility, windowSelectionEnabled, triggerMode, minimizeActiveSingleWindow
+        case enabled, badgesEnabled, badgeVisibility, badgeWindowScope, windowSelectionEnabled, triggerMode, minimizeActiveSingleWindow
         case secondClickRunsNativeAction
         case cmdTabRestoreMinimized, cmdTabMultiMinimizedBehavior, cmdTabReopenEmptyApp, appearanceMode, language, appearance
         case selectSingleWindow
@@ -278,6 +293,7 @@ struct AppPreferences: Codable, Equatable {
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
         badgesEnabled = try c.decodeIfPresent(Bool.self, forKey: .badgesEnabled) ?? badgesEnabled
         badgeVisibility = try c.decodeIfPresent(BadgeVisibilityMode.self, forKey: .badgeVisibility) ?? badgeVisibility
+        badgeWindowScope = (try? c.decodeIfPresent(BadgeWindowScope.self, forKey: .badgeWindowScope)) ?? badgeWindowScope
         windowSelectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .windowSelectionEnabled) ?? windowSelectionEnabled
         if let decodedMode = try c.decodeIfPresent(WindowTriggerMode.self, forKey: .triggerMode) {
             triggerMode = decodedMode
@@ -299,6 +315,7 @@ struct AppPreferences: Codable, Equatable {
         try c.encode(enabled, forKey: .enabled)
         try c.encode(badgesEnabled, forKey: .badgesEnabled)
         try c.encode(badgeVisibility, forKey: .badgeVisibility)
+        try c.encode(badgeWindowScope, forKey: .badgeWindowScope)
         try c.encode(windowSelectionEnabled, forKey: .windowSelectionEnabled)
         try c.encode(triggerMode, forKey: .triggerMode)
         try c.encode(minimizeActiveSingleWindow, forKey: .minimizeActiveSingleWindow)

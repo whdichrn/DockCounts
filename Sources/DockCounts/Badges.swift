@@ -332,14 +332,15 @@ final class BadgeController {
         runningPIDs: Set<pid_t>,
         visibilityMode: BadgeVisibilityMode = .auto,
         appearance: BadgeAppearance = BadgeAppearance(),
-        appearanceMode: AppAppearanceMode = .system
+        appearanceMode: AppAppearanceMode = .system,
+        countsForEntry: (DockEntry) -> WindowCounts? = { $0.counts }
     ) {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let screens = NSScreen.screens
         var displayed = Set<pid_t>()
 
         for entry in entries {
-            guard let counts = entry.counts, visibilityMode.shouldShow(counts) else { continue }
+            guard let counts = countsForEntry(entry), visibilityMode.shouldShow(counts) else { continue }
             let tile = Geometry.appKitRect(entry.frame, primaryHeight: primaryHeight)
             guard tile.width.isFinite, tile.height.isFinite, tile.width > 4, tile.height > 4 else { continue }
             let screen = screens.first { $0.frame.intersects(tile) } ?? screens.first
