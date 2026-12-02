@@ -108,6 +108,110 @@ enum AX {
         return CGRect(origin: point, size: size)
     }
 
+    enum WindowTabGrouper {
+        struct Candidate {
+            let record: WindowRecord
+            let frame: CGRect?
+            let tabTitles: [String]
+        }
+
+        static func framesMatch(_ lhs: CGRect?, _ rhs: CGRect?, tolerance: CGFloat = 2) -> Bool {
+            guard let lhs, let rhs else { return false }
+            return abs(lhs.origin.x - rhs.origin.x) <= tolerance
+                && abs(lhs.origin.y - rhs.origin.y) <= tolerance
+                && abs(lhs.size.width - rhs.size.width) <= tolerance
+                && abs(lhs.size.height - rhs.size.height) <= tolerance
+        }
+
+        static func collapse(_ candidates: [Candidate]) -> [WindowRecord] {
+            var absorbed = Set<Int>()
+
+            for hostIndex in candidates.indices {
+                guard !absorbed.contains(hostIndex) else { continue }
+                let host = candidates[hostIndex]
+                guard host.record.minimized,
+                      host.tabTitles.count >= 2,
+                      let hostFrame = host.frame else {
+                    continue
+                }
+
+                var remainingSlots: [String: Int] = [:]
+                for title in host.tabTitles {
+                    remainingSlots[title, default: 0] += 1
+                }
+                if let count = remainingSlots[host.record.title], count > 0 {
+                    remainingSlots[host.record.title] = count - 1
+                }
+
+                let hostTitleSet = Set(host.tabTitles)
+                let maxAbsorb = host.tabTitles.count - 1
+                var absorbedCount = 0
+
+                for otherIndex in candidates.indices {
+                    guard absorbedCount < maxAbsorb else { break }
+                    guard otherIndex != hostIndex, !absorbed.contains(otherIndex) else { continue }
+                    let other = candidates[otherIndex]
+                    guard other.record.minimized else { continue }
+                    guard framesMatch(hostFrame, other.frame) else { continue }
+                    let isDistinctHost = other.tabTitles.count >= 2 && Set(other.tabTitles) != hostTitleSet
+                    guard !isDistinctHost else { continue }
+
+                    if let available = remainingSlots[other.record.title], available > 0 {
+                        remainingSlots[other.record.title] = available - 1
+                        absorbed.insert(otherIndex)
+                        absorbedCount += 1
+                    }
+                }
+            }
+
+            return candidates.enumerated().compactMap { index, candidate in
+                absorbed.contains(index) ? nil : candidate.record
+            }
+        }
+    }
+
+    static func tabTitles(of window: AXUIElement) -> [String] {
+        guard let topChildren = value(window, kAXChildrenAttribute) as? [AXUIElement], !topChildren.isEmpty else {
+            return []
+        }
+        let containerRoles: Set<String> = [kAXGroupRole, kAXToolbarRole, kAXSplitGroupRole]
+        var queue: [(element: AXUIElement, depth: Int)] = topChildren.map { ($0, 0) }
+        var index = 0
+        var visited = 0
+        let maxVisited = 24
+
+        while index < queue.count, visited < maxVisited {
+            let (child, depth) = queue[index]
+            index += 1
+            visited += 1
+
+            guard let role = string(child, kAXRoleAttribute) else { continue }
+            if role == kAXTabGroupRole,
+               let tabs = value(child, kAXTabsAttribute) as? [AXUIElement],
+               tabs.count >= 2 {
+                let titles = tabs.compactMap { tab -> String? in
+                    if let title = string(tab, kAXTitleAttribute), !title.isEmpty {
+                        return title
+                    }
+                    if let desc = string(tab, kAXDescriptionAttribute), !desc.isEmpty {
+                        return desc
+                    }
+                    return nil
+                }
+                if titles.count >= 2 {
+                    return titles
+                }
+            } else if depth == 0,
+                      containerRoles.contains(role),
+                      let nested = value(child, kAXChildrenAttribute) as? [AXUIElement] {
+                for nestedChild in nested {
+                    queue.append((nestedChild, 1))
+                }
+            }
+        }
+        return []
+    }
+
     static func windows(pid: pid_t) -> [WindowRecord]? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.08)
@@ -115,7 +219,7 @@ enum AX {
         let mainWindow = value(app, kAXMainWindowAttribute).flatMap { ref -> AXUIElement? in
             CFGetTypeID(ref) == AXUIElementGetTypeID() ? (ref as! AXUIElement) : nil
         }
-        return elements.compactMap { element in
+        let items: [(element: AXUIElement, record: WindowRecord)] = elements.compactMap { element in
             guard string(element, kAXRoleAttribute) == kAXWindowRole,
                   [kAXStandardWindowSubrole, kAXDialogSubrole].contains(string(element, kAXSubroleAttribute) ?? "") else {
                 return nil
@@ -140,7 +244,7 @@ enum AX {
                 let status = AXUIElementIsAttributeSettable(element, kAXMinimizedAttribute as CFString, &settable)
                 canMinimize = status == .success ? settable.boolValue : true
             }
-            return WindowRecord(
+            let record = WindowRecord(
                 element: element,
                 title: title,
                 minimized: minimized,
@@ -149,7 +253,27 @@ enum AX {
                 isFullScreen: isFullScreen,
                 canMinimize: canMinimize
             )
+            return (element, record)
         }
+
+        let minimizedCount = items.reduce(into: 0) { count, item in
+            if item.record.minimized { count += 1 }
+        }
+        guard minimizedCount >= 2 else {
+            return items.map(\.record)
+        }
+
+        let candidates = items.map { item -> WindowTabGrouper.Candidate in
+            guard item.record.minimized else {
+                return WindowTabGrouper.Candidate(record: item.record, frame: nil, tabTitles: [])
+            }
+            return WindowTabGrouper.Candidate(
+                record: item.record,
+                frame: frame(item.element),
+                tabTitles: tabTitles(of: item.element)
+            )
+        }
+        return WindowTabGrouper.collapse(candidates)
     }
 
     struct DockSnapshot {

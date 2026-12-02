@@ -185,10 +185,10 @@ final class ClickInterceptorTests: XCTestCase {
         // Modified click inside dismiss rect passes through untouched.
         let cmdDown = event(.leftMouseDown, 25, 65)
         cmdDown.flags = .maskCommand
-        XCTAssertNotNil(interceptor.handle(proxy, .leftMouseDown, cmdDown))
+        XCTAssertTrue(interceptor.handle(proxy, .leftMouseDown, cmdDown) != nil)
 
         // Click outside the anchored Dock icon passes through cleanly.
-        XCTAssertNotNil(interceptor.handle(proxy, .leftMouseDown, event(.leftMouseDown, 300, 300)))
-        XCTAssertNotNil(interceptor.handle(proxy, .leftMouseUp, event(.leftMouseUp, 300, 300)))
+        XCTAssertTrue(interceptor.handle(proxy, .leftMouseDown, event(.leftMouseDown, 300, 300)) != nil)
+        XCTAssertTrue(interceptor.handle(proxy, .leftMouseUp, event(.leftMouseUp, 300, 300)) != nil)
     }
 }
