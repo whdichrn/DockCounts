@@ -113,6 +113,19 @@ enum AX {
             let record: WindowRecord
             let frame: CGRect?
             let tabTitles: [String]
+            let primaryTitle: String?
+
+            init(record: WindowRecord, frame: CGRect?, tabTitles: [String], primaryTitle: String? = nil) {
+                self.record = record
+                self.frame = frame
+                self.tabTitles = tabTitles
+                self.primaryTitle = primaryTitle
+            }
+
+            func title(matching slots: [String: Int]) -> String {
+                if slots[record.title] != nil { return record.title }
+                return primaryTitle ?? record.title
+            }
         }
 
         static func framesMatch(_ lhs: CGRect?, _ rhs: CGRect?, tolerance: CGFloat = 2) -> Bool {
@@ -139,8 +152,9 @@ enum AX {
                 for title in host.tabTitles {
                     remainingSlots[title, default: 0] += 1
                 }
-                if let count = remainingSlots[host.record.title], count > 0 {
-                    remainingSlots[host.record.title] = count - 1
+                let hostTitle = host.title(matching: remainingSlots)
+                if let count = remainingSlots[hostTitle], count > 0 {
+                    remainingSlots[hostTitle] = count - 1
                 }
 
                 let hostTitleSet = Set(host.tabTitles)
@@ -156,8 +170,9 @@ enum AX {
                     let isDistinctHost = other.tabTitles.count >= 2 && Set(other.tabTitles) != hostTitleSet
                     guard !isDistinctHost else { continue }
 
-                    if let available = remainingSlots[other.record.title], available > 0 {
-                        remainingSlots[other.record.title] = available - 1
+                    let title = other.title(matching: remainingSlots)
+                    if let available = remainingSlots[title], available > 0 {
+                        remainingSlots[title] = available - 1
                         absorbed.insert(otherIndex)
                         absorbedCount += 1
                     }
@@ -168,6 +183,17 @@ enum AX {
                 absorbed.contains(index) ? nil : candidate.record
             }
         }
+    }
+
+    private static func primaryWindowTitle(of window: AXUIElement) -> String? {
+        // AppKit can include the window subtitle in AXTitle. The title element
+        // exposes the undecorated text also used by native tab buttons.
+        guard let element = value(window, kAXTitleUIElementAttribute),
+              CFGetTypeID(element) == AXUIElementGetTypeID(),
+              let title = string(element as! AXUIElement, kAXValueAttribute), !title.isEmpty else {
+            return nil
+        }
+        return title
     }
 
     static func tabTitles(of window: AXUIElement) -> [String] {
@@ -279,7 +305,8 @@ enum AX {
             return WindowTabGrouper.Candidate(
                 record: item.record,
                 frame: frame(item.element),
-                tabTitles: tabTitles(of: item.element)
+                tabTitles: tabTitles(of: item.element),
+                primaryTitle: primaryWindowTitle(of: item.element)
             )
         }
         return WindowInventory(windows: WindowTabGrouper.collapse(candidates), elements: elements)

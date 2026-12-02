@@ -170,4 +170,21 @@ final class ModelsTests: XCTestCase {
         ])
         XCTAssertEqual(nonMatchingResult.map(\.title), ["Alpha", "Beta", "Gamma"])
     }
+
+    func testTabGroupMatchesPrimaryWindowTitlesWhenAXTitleIncludesSubtitle() {
+        let frame = CGRect(x: 120, y: 80, width: 900, height: 640)
+        let titles = ["Alpha", "Beta", "Gamma"]
+        func candidate(_ id: Int, title: String, primaryTitle: String?, tabTitles: [String] = []) -> AX.WindowTabGrouper.Candidate {
+            let record = WindowRecord(element: AXUIElementCreateApplication(pid_t(200 + id)), title: title, minimized: true)
+            return .init(record: record, frame: frame, tabTitles: tabTitles, primaryTitle: primaryTitle)
+        }
+
+        let host = candidate(1, title: "Alpha – Projection A", primaryTitle: "Alpha", tabTitles: titles)
+        let beta = candidate(2, title: "Beta – Projection B", primaryTitle: "Beta")
+        let gamma = candidate(3, title: "Gamma – Projection C", primaryTitle: "Gamma")
+        let independent = candidate(4, title: "Alpha – Projection D", primaryTitle: "Alpha")
+        let samePrefix = candidate(5, title: "Beta notes – Projection B", primaryTitle: "Beta notes")
+        let result = AX.WindowTabGrouper.collapse([host, independent, gamma, samePrefix, beta])
+        XCTAssertEqual(result.map(\.title), [host.record.title, independent.record.title, samePrefix.record.title])
+    }
 }
